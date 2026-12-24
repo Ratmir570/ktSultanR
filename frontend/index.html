@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>HealthPulse — Трекер здоровья и восстановления</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #eef4f8; color: #2c3e50; max-width: 900px; margin: 30px auto; padding: 0 20px; }
+        h1 { text-align: center; color: #1a5276; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+        .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
+        h2 { margin-top: 0; font-size: 18px; color: #2980b9; border-bottom: 1px solid #eee; padding-bottom: 8px; }
+        input, select { width: 100%; padding: 9px; margin: 6px 0 12px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; }
+        button { padding: 10px 15px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; background: #2980b9; color: white; width: 100%; }
+        button:hover { background: #1f618d; }
+        .btn-water { background: #00a8ff; margin-top: 5px; }
+        .btn-med { background: #27ae60; margin-top: 8px; }
+        .btn-del { background: #ffeded; color: #e74c3c; width: auto; padding: 5px 10px; }
+        .result-box { background: #f0f8ff; padding: 12px; border-radius: 8px; margin-top: 10px; font-size: 14px; line-height: 1.5; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { padding: 10px; text-align: left; border-bottom: 1px solid #eee; font-size: 14px; }
+        .badge-ok { background: #d4efdf; color: #1e8449; padding: 3px 8px; border-radius: 6px; font-size: 12px; }
+        .badge-no { background: #fadbd8; color: #922b21; padding: 3px 8px; border-radius: 6px; font-size: 12px; }
+    </style>
+</head>
+<body>
+
+    <h1>🩺 HealthPulse — Контроль здоровья и реабилитации</h1>
+
+    <div class="grid">
+        <div class="card">
+            <h2>⚖️ Калькулятор ИМТ</h2>
+            <input type="number" id="height" placeholder="Рост (в см, например 175)">
+            <input type="number" id="weight" placeholder="Вес (в кг, например 70)">
+            <button onclick="calcBMI()">Рассчитать ИМТ</button>
+            <div class="result-box" id="bmi-result">Введите рост и вес для расчета.</div>
+        </div>
+
+        <div class="card">
+            <h2>💧 Водный баланс и лекарства</h2>
+            <div>Выпито воды сегодня: <strong id="water-count">0</strong> / 2000 мл</div>
+            <button class="btn-water" onclick="addWater()">+ Выпить стакан воды (250 мл)</button>
+            <button class="btn-med" onclick="remindMeds()">🔔 Проверить напоминание о лекарствах</button>
+            <div class="result-box" id="health-tip">💡 Совет дня: старайтесь спать не менее 7–8 часов и делать разминку каждые 2 часа.</div>
+        </div>
+    </div>
+
+    <div class="card" style="margin-bottom: 20px;">
+        <h2>🩹 Подбор упражнений при физической травме</h2>
+        <select id="injury-select">
+            <option value="">-- Выберите область травмы --</option>
+            <option value="knee">Травма коленного сустава (растяжение / ушиб)</option>
+            <option value="back">Боль / перенапряжение в пояснице</option>
+            <option value="shoulder">Травма плечевого сустава</option>
+            <option value="ankle">Растяжение голеностопа</option>
+        </select>
+        <button onclick="showExercises()">Показать программу восстановления</button>
+        <div class="result-box" id="rehab-result">Выберите беспокоящую зону, чтобы получить безопасный комплекс ЛФК.</div>
+    </div>
+
+    <div class="card">
+        <h2>📊 Дневник жизненных показателей (Сон, Шаги, Пульс)</h2>
+        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr auto; gap: 10px; align-items: center;">
+            <input type="date" id="log-date">
+            <input type="number" step="0.5" id="sleep" placeholder="Сон (часов)">
+            <input type="number" id="steps" placeholder="Шаги за день">
+            <input type="number" id="pulse" placeholder="Пульс (уд/мин)">
+            <button onclick="addLog()" style="margin-bottom: 6px;">Сохранить</button>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Дата</th>
+                    <th>Сон (ч)</th>
+                    <th>Шаги</th>
+                    <th>Пульс</th>
+                    <th>Лекарства</th>
+                    <th>Действие</th>
+                </tr>
+            </thead>
+            <tbody id="logs-table"></tbody>
+        </table>
+    </div>
+
+    <script>
+     const API_URL = "http://localhost:8000/api/logs";
+
+        let water = 0;
+
+        document.getElementById("log-date").valueAsDate = new Date();
+
+        function calcBMI() {
+            const h = parseFloat(document.getElementById("height").value) / 100;
+            const w = parseFloat(document.getElementById("weight").value);
+            if (!h || !w) return alert("Введите корректные рост и вес!");
+
+            const bmi = (w / (h * h)).toFixed(1);
+            let status = "";
+            if (bmi < 18.5) status = "Дефицит массы тела. Рекомендуется сбалансированное питание.";
+            else if (bmi < 25) status = "Нормальный вес. Отличный показатель!";
+            else if (bmi < 30) status = "Избыточная масса тела. Добавьте больше шагов в день.";
+            else status = "Ожирение. Рекомендуется консультация специалиста и умеренная активность.";
+
+            document.getElementById("bmi-result").innerHTML = `<strong>Ваш ИМТ: ${bmi}</strong><br>${status}`;
+        }
+
+        function addWater() {
+            water += 250;
+            document.getElementById("water-count").innerText = water;
+            if (water >= 2000) {
+                document.getElementById("health-tip").innerText = "🎉 Отлично! Дневная норма воды выполнена!";
+            }
+        }
+
+        function remindMeds() {
+            alert("⏰ Напоминание: пора принять витамины / назначенные лекарства и запить стаканом воды!");
+        }
+
+        const rehabPrograms = {
+            knee: "<strong>Колено (щадящий режим):</strong><br>1. Изометрическое напряжение квадрицепса сидя (3 подхода по 10 сек).<br>2. Подъем прямой ноги лежа на спине (2x12 раз).<br>3. Плавное сгибание-разгибание без нагрузки. <em>Избегайте приседаний и прыжков!</em>",
+            back: "<strong>Поясница (разгрузка):</strong><br>1. Упражнение «Кошка-корова» на четвереньках (10 плавных повторений).<br>2. Поза ребенка для мягкого растяжения спины (30 сек).<br>3. Подтягивание коленей к груди лежа на спине.",
+            shoulder: "<strong>Плечевой сустав:</strong><br>1. Упражнение «Маятник» с расслабленной рукой (1 мин).<br>2. Сведение лопаток сидя с прямой спиной (3x15 раз).<br>3. Плавное скольжение ладонью вверх по стене.",
+            ankle: "<strong>Голеностоп:</strong><br>1. Круговые движения стопой в воздухе (по 10 раз в каждую сторону).<br>2. Натягивание носка на себя и от себя (3x15 раз).<br>3. Перекаты стопы с пятки на носок сидя."
+        };
+
+        function showExercises() {
+            const val = document.getElementById("injury-select").value;
+            if (!val) return alert("Выберите область травмы из списка!");
+            document.getElementById("rehab-result").innerHTML = rehabPrograms[val];
+        }
+
+        async function loadLogs() {
+            const res = await fetch(API_URL);
+            const logs = await res.json();
+            const tbody = document.getElementById("logs-table");
+            tbody.innerHTML = "";
+
+            logs.forEach(item => {
+                const tr = document.createElement("tr");
+                const sleepAlert = item.sleep_hours < 6 ? " ⚠️ (Мало сна)" : "";
+                const stepGoal = item.steps >= 8000 ? " 🏆" : "";
+
+                tr.innerHTML = `
+                    <td>${item.log_date}</td>
+                    <td>${item.sleep_hours} ч${sleepAlert}</td>
+                    <td>${item.steps}${stepGoal}</td>
+                    <td>${item.pulse} уд/м</td>
+                    <td>
+                        <input type="checkbox" style="width:auto;" ${item.meds_taken ? "checked" : ""} onchange="toggleMeds(${item.id}, this.checked)">
+                        <span class="${item.meds_taken ? 'badge-ok' : 'badge-no'}">${item.meds_taken ? 'Принято' : 'Не принято'}</span>
+                    </td>
+                    <td><button class="btn-del" onclick="deleteLog(${item.id})">Удалить</button></td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        async function addLog() {
+            const log_date = document.getElementById("log-date").value;
+            const sleep_hours = parseFloat(document.getElementById("sleep").value);
+            const steps = parseInt(document.getElementById("steps").value);
+            const pulse = parseInt(document.getElementById("pulse").value);
+
+            if (!log_date || isNaN(sleep_hours) || isNaN(steps) || isNaN(pulse)) {
+                return alert("Заполните все поля показателей!");
+            }
+
+            await fetch(API_URL, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ log_date, sleep_hours, steps, pulse })
+            });
+
+            document.getElementById("sleep").value = "";
+            document.getElementById("steps").value = "";
+            document.getElementById("pulse").value = "";
+            loadLogs();
+        }
+
+        async function toggleMeds(id, meds_taken) {
+            await fetch(`${API_URL}/${id}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ meds_taken })
+            });
+            loadLogs();
+        }
+
+        async function deleteLog(id) {
+            await fetch(`${API_URL}/${id}`, { method: "DELETE" });
+            loadLogs();
+        }
+
+        loadLogs();
+    </script>
+</body>
+</html>
